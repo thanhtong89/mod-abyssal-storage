@@ -15,6 +15,13 @@
 #include "WorldSession.h"
 #include <sstream>
 
+static bool AbyssalSkipBots = true;
+
+static bool ShouldSkipPlayer(Player const* player)
+{
+    return AbyssalSkipBots && player && player->GetSession() && player->GetSession()->IsHeadless();
+}
+
 // Build a clickable item link like "|cff1eff00|Hitem:2589:0:0:0:0:0:0:0:0:0|h[Linen Cloth]|h|r"
 static std::string BuildItemLink(uint32 itemEntry)
 {
@@ -42,6 +49,7 @@ public:
     void OnAfterConfigLoad(bool /*reload*/) override
     {
         sAbyssalStorageMgr->SetEnabled(sConfigMgr->GetOption<bool>("AbyssalStorage.Enable", true));
+        AbyssalSkipBots = sConfigMgr->GetOption<bool>("AbyssalStorage.SkipBots", true);
     }
 };
 
@@ -62,7 +70,7 @@ public:
 
     void OnPlayerLogin(Player* player) override
     {
-        if (!sAbyssalStorageMgr->IsEnabled())
+        if (!sAbyssalStorageMgr->IsEnabled() || ShouldSkipPlayer(player))
             return;
 
         uint32 accountId = player->GetSession()->GetAccountId();
@@ -72,7 +80,7 @@ public:
 
     void OnPlayerLogout(Player* player) override
     {
-        if (!sAbyssalStorageMgr->IsEnabled())
+        if (!sAbyssalStorageMgr->IsEnabled() || ShouldSkipPlayer(player))
             return;
 
         uint32 accountId = player->GetSession()->GetAccountId();
@@ -103,7 +111,7 @@ public:
 
     void OnPlayerStoreNewItem(Player* player, Item* item, uint32 count) override
     {
-        if (!sAbyssalStorageMgr->IsEnabled() || !player || !item)
+        if (!sAbyssalStorageMgr->IsEnabled() || !player || !item || ShouldSkipPlayer(player))
             return;
 
         AbyssalPlayerData* data = GetAbyssalData(player);
@@ -129,7 +137,7 @@ public:
 
     void OnPlayerUpdate(Player* player, uint32 /*p_time*/) override
     {
-        if (!sAbyssalStorageMgr->IsEnabled() || !player)
+        if (!sAbyssalStorageMgr->IsEnabled() || !player || ShouldSkipPlayer(player))
             return;
 
         AbyssalPlayerData* data = GetAbyssalData(player);
@@ -167,7 +175,7 @@ public:
 
     bool OnPlayerBeforeQuestComplete(Player* player, uint32 questId) override
     {
-        if (!sAbyssalStorageMgr->IsEnabled() || !player)
+        if (!sAbyssalStorageMgr->IsEnabled() || !player || ShouldSkipPlayer(player))
             return true;
 
         AbyssalPlayerData* data = GetAbyssalData(player);
@@ -252,6 +260,9 @@ public:
             return;
 
         Player* player = caster->ToPlayer();
+        if (ShouldSkipPlayer(player))
+            return;
+
         SpellInfo const* spellInfo = spell->GetSpellInfo();
 
         // Check if this spell uses reagents
@@ -335,6 +346,9 @@ public:
             return;
 
         Player* player = caster->ToPlayer();
+        if (ShouldSkipPlayer(player))
+            return;
+
         AbyssalPlayerData* data = GetAbyssalData(player);
         if (!data || data->materializedItems.empty())
             return;
