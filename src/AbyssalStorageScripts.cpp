@@ -228,6 +228,60 @@ public:
 };
 
 // ============================================================================
+// Tools — keep crafting tools usable when already stored in the vault
+// ============================================================================
+
+static void MaterializeTool(Player* player, uint32 accountId, uint32 itemEntry)
+{
+    ItemPosCountVec dest;
+    if (player->CanStoreNewItem(NULL_BAG, NULL_SLOT, dest, itemEntry, 1) != EQUIP_ERR_OK)
+        return;
+
+    AbyssalPlayerData* data = GetAbyssalData(player);
+    if (data)
+        data->isMaterializing = true;
+
+    player->StoreNewItem(dest, itemEntry, true);
+
+    if (data)
+        data->isMaterializing = false;
+
+    sAbyssalStorageMgr->WithdrawItem(accountId, itemEntry, 1);
+    uint32 left = sAbyssalStorageMgr->GetItemCount(accountId, itemEntry);
+    if (left > 0)
+        sAbyssalStorageMgr->SendItemUpdate(player, itemEntry, left);
+    else
+        sAbyssalStorageMgr->SendItemDelete(player, itemEntry);
+}
+
+static void MaterializeTools(Player* player, SpellInfo const* spellInfo)
+{
+    uint32 accountId = player->GetSession()->GetAccountId();
+
+    for (uint32 totem : spellInfo->Totem)
+    {
+        if (totem && !player->HasItemCount(totem) && sAbyssalStorageMgr->GetItemCount(accountId, totem))
+            MaterializeTool(player, accountId, totem);
+    }
+
+    for (uint32 category : spellInfo->TotemCategory)
+    {
+        if (!category || player->HasItemTotemCategory(category))
+            continue;
+
+        for (auto const& [itemEntry, count] : sAbyssalStorageMgr->GetAllItems(accountId))
+        {
+            ItemTemplate const* proto = sObjectMgr->GetItemTemplate(itemEntry);
+            if (count && proto && player->IsTotemCategoryCompatiableWith(proto, category))
+            {
+                MaterializeTool(player, accountId, itemEntry);
+                break;
+            }
+        }
+    }
+}
+
+// ============================================================================
 // AllSpellScript — Crafting Materialization
 // ============================================================================
 
@@ -253,6 +307,9 @@ public:
 
         Player* player = caster->ToPlayer();
         SpellInfo const* spellInfo = spell->GetSpellInfo();
+
+        // Tools first: a recipe may require a tool without consuming reagents
+        MaterializeTools(player, spellInfo);
 
         // Check if this spell uses reagents
         bool hasReagents = false;
