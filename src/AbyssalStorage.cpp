@@ -167,6 +167,10 @@ bool AbyssalStorageMgr::ShouldAutoStore(Player* player, ItemTemplate const* item
     if (itemTemplate->Class != ITEM_CLASS_TRADE_GOODS && itemTemplate->Class != ITEM_CLASS_GEM)
         return false;
 
+    // Crafting tools are not consumed and must stay in the bags to be detected by spells
+    if (itemTemplate->TotemCategory)
+        return false;
+
     if (IsItemRequiredByActiveQuest(player, itemTemplate->ItemId))
         return false;
 
